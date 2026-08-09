@@ -32,11 +32,13 @@ export default function Settings() {
   const [backupNotice, setBackupNotice] = useState(null);
   const [pendingImport, setPendingImport] = useState(null);
   const [launchAtStartup, setLaunchAtStartupState] = useState(false);
+  const [autoBackupInfo, setAutoBackupInfo] = useState(null);
 
   useEffect(() => {
     mim?.system?.getAppVersion().then(setVersion);
     mim?.system?.getUpdateStatus().then(setUpdateStatus);
     mim?.system?.getLaunchAtStartup().then(setLaunchAtStartupState);
+    mim?.system?.getAutoBackupInfo().then(setAutoBackupInfo);
     return mim?.system?.onUpdateStatus(setUpdateStatus);
   }, []);
 
@@ -178,6 +180,14 @@ export default function Settings() {
             {backupNotice.text}
           </p>
         )}
+        <p className="mt-3 text-xs text-mim-muted">
+          MIM also backs itself up automatically every 15 minutes while running (last 5 kept), as a safety net
+          between manual exports.
+          {autoBackupInfo?.lastBackupAt && ` Last automatic backup: ${new Date(autoBackupInfo.lastBackupAt).toLocaleString()}.`}{' '}
+          <button onClick={() => mim?.system?.openAutoBackupFolder()} className="text-mim-accent underline underline-offset-2 hover:text-white">
+            Open backup folder
+          </button>
+        </p>
       </Card>
 
       <Card hover={false} className="p-5">

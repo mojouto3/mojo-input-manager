@@ -12,6 +12,9 @@ const mappingProfiles = require('./mappingProfiles');
 const mappingSetups = require('./mappingSetups');
 const axisSettings = require('./axisSettings');
 const driverSources = require('./driverSources');
+const autoBackup = require('./autoBackup');
+
+const AUTO_BACKUP_INTERVAL_MS = 15 * 60 * 1000;
 
 // Each vJoy target can be fed independently and concurrently (a HOTAS's
 // throttle and stick, or two HOSAS sticks, each mapped to their own target
@@ -380,6 +383,15 @@ ipcMain.handle('system:install-driver', async (event, key) => {
 
 ipcMain.handle('system:get-app-version', () => app.getVersion());
 
+ipcMain.handle('system:get-auto-backup-info', () => autoBackup.getInfo());
+
+// Its own handler rather than reusing system:open-external's URL allowlist,
+// this opens a local folder path (via the OS file explorer), a different
+// and narrower thing than opening an arbitrary external URL.
+ipcMain.handle('system:open-auto-backup-folder', () => {
+  shell.openPath(autoBackup.getInfo().folder);
+});
+
 ipcMain.handle('system:get-launch-at-startup', () => app.getLoginItemSettings().openAtLogin);
 
 ipcMain.handle('system:set-launch-at-startup', (event, enabled) => {
@@ -528,6 +540,14 @@ if (!gotSingleInstanceLock) {
     if (app.isPackaged) {
       autoUpdater.checkForUpdatesAndNotify();
     }
+
+    // A safety net against losing a heavily-customized profile to a crash
+    // or accidental mistake, entirely separate from the user-triggered
+    // manual export in Settings. Runs once shortly after launch (profile
+    // files are already on disk by then, independent of anything the
+    // renderer has loaded) and then on a timer for as long as the app runs.
+    setTimeout(() => autoBackup.run(), 10_000);
+    setInterval(() => autoBackup.run(), AUTO_BACKUP_INTERVAL_MS);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
