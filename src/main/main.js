@@ -13,6 +13,8 @@ const mappingSetups = require('./mappingSetups');
 const axisSettings = require('./axisSettings');
 const driverSources = require('./driverSources');
 const autoBackup = require('./autoBackup');
+const appSettings = require('./appSettings');
+const gameWatcher = require('./gameWatcher');
 
 const AUTO_BACKUP_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -148,6 +150,23 @@ function setLaunchAtStartup(enabled) {
     args: enabled ? ['--hidden'] : []
   });
   rebuildTrayMenu();
+}
+
+// Device Filtering (this file's own profiles.js) already fully owns applying
+// itself when a linked game launches; this just also tells the renderer,
+// which owns the live Advanced Mapping/vJoy feed loop, to apply and start
+// (or stop) whichever mapping profile is linked, if any.
+function startGameWatcher() {
+  gameWatcher.start({
+    onStarted: (profile) => {
+      if (profile.mappingSetupId) {
+        mainWindow?.webContents.send('game-profile:activate', profile.mappingSetupId);
+      }
+    },
+    onStopped: () => {
+      mainWindow?.webContents.send('game-profile:deactivate');
+    }
+  });
 }
 
 ipcMain.on('window:minimize', (event) => {
@@ -323,6 +342,11 @@ ipcMain.handle('profiles:create', (event, data) => {
   }
 });
 
+ipcMain.handle('profiles:update', (event, { id, patch }) => {
+  const profile = profiles.update(id, patch);
+  return profile ? { ok: true, profile } : { ok: false, error: 'Profile not found.' };
+});
+
 ipcMain.handle('profiles:remove', (event, id) => {
   profiles.remove(id);
   return { ok: true };
@@ -384,6 +408,18 @@ ipcMain.handle('system:install-driver', async (event, key) => {
 ipcMain.handle('system:get-app-version', () => app.getVersion());
 
 ipcMain.handle('system:get-auto-backup-info', () => autoBackup.getInfo());
+
+ipcMain.handle('system:get-auto-profile-switching', () => appSettings.get('autoProfileSwitching', false));
+
+ipcMain.handle('system:set-auto-profile-switching', (event, enabled) => {
+  appSettings.set('autoProfileSwitching', Boolean(enabled));
+  if (enabled) {
+    startGameWatcher();
+  } else {
+    gameWatcher.stop();
+  }
+  return { ok: true };
+});
 
 // Its own handler rather than reusing system:open-external's URL allowlist,
 // this opens a local folder path (via the OS file explorer), a different
@@ -533,7 +569,17 @@ if (!gotSingleInstanceLock) {
 } else {
   app.on('second-instance', showMainWindow);
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    // Cloaking is a HidHide driver-level setting that persists across app
+    // restarts, so if a previous session left it on, the renderer's gamepad
+    // polling (which starts as soon as createWindow() loads the page) would
+    // otherwise race this registration and could enumerate zero devices,
+    // reproducing the exact "no physical devices detected" symptom on every
+    // launch until a manual replug. Awaiting it before createWindow()
+    // guarantees MIM is already exempt by the time anything tries to read a
+    // device.
+    await hidhide.registerApp(process.execPath).catch(() => {});
+
     createWindow();
     createTray();
 
@@ -548,6 +594,10 @@ if (!gotSingleInstanceLock) {
     // renderer has loaded) and then on a timer for as long as the app runs.
     setTimeout(() => autoBackup.run(), 10_000);
     setInterval(() => autoBackup.run(), AUTO_BACKUP_INTERVAL_MS);
+
+    if (appSettings.get('autoProfileSwitching', false)) {
+      startGameWatcher();
+    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {

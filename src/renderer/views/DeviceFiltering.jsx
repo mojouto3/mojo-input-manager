@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { RefreshCw, ShieldCheck, Plus, Play, Trash2 } from 'lucide-react';
+import { RefreshCw, ShieldCheck, Plus, Play, Trash2, Pencil } from 'lucide-react';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
 import Tabs from '../components/Tabs';
 import Toggle from '../components/Toggle';
+import Select from '../components/Select';
 
 const hidhide = typeof window !== 'undefined' ? window.mim?.hidhide : undefined;
 const profilesApi = typeof window !== 'undefined' ? window.mim?.profiles : undefined;
+const mappingSetupsApi = typeof window !== 'undefined' ? window.mim?.mappingSetups : undefined;
 
 export default function DeviceFiltering() {
   const [activeTab, setActiveTab] = useState('devices');
@@ -25,9 +27,12 @@ export default function DeviceFiltering() {
   const [notice, setNotice] = useState(null);
 
   const [showProfileForm, setShowProfileForm] = useState(false);
+  const [editingProfileId, setEditingProfileId] = useState(null);
   const [profileName, setProfileName] = useState('');
   const [profileAppPath, setProfileAppPath] = useState('');
   const [profileHiddenPaths, setProfileHiddenPaths] = useState(new Set());
+  const [profileMappingSetupId, setProfileMappingSetupId] = useState('');
+  const [gameProfiles, setGameProfiles] = useState([]);
 
   const refresh = useCallback(async () => {
     if (!hidhide) {
@@ -36,10 +41,11 @@ export default function DeviceFiltering() {
       return;
     }
     setLoading(true);
-    const [devicesResult, appsResult, profilesResult] = await Promise.all([
+    const [devicesResult, appsResult, profilesResult, gameProfilesResult] = await Promise.all([
       hidhide.getDevices(),
       hidhide.getApps(),
-      profilesApi.list()
+      profilesApi.list(),
+      mappingSetupsApi?.list()
     ]);
     if (devicesResult.ok) {
       setDevices(devicesResult.devices);
@@ -54,6 +60,7 @@ export default function DeviceFiltering() {
     if (profilesResult.ok) {
       setProfiles(profilesResult.profiles);
     }
+    setGameProfiles(gameProfilesResult ?? []);
     setLoading(false);
   }, []);
 
@@ -109,9 +116,20 @@ export default function DeviceFiltering() {
 
   function resetProfileForm() {
     setShowProfileForm(false);
+    setEditingProfileId(null);
     setProfileName('');
     setProfileAppPath('');
     setProfileHiddenPaths(new Set());
+    setProfileMappingSetupId('');
+  }
+
+  function handleEditProfile(profile) {
+    setEditingProfileId(profile.id);
+    setProfileName(profile.name);
+    setProfileAppPath(profile.appPath);
+    setProfileHiddenPaths(new Set(profile.hiddenDevicePaths));
+    setProfileMappingSetupId(profile.mappingSetupId ?? '');
+    setShowProfileForm(true);
   }
 
   async function handlePickProfileApp() {
@@ -131,11 +149,13 @@ export default function DeviceFiltering() {
   async function handleSaveProfile() {
     if (!profileName.trim() || !profileAppPath) return;
     setNotice(null);
-    const result = await profilesApi.create({
+    const payload = {
       name: profileName.trim(),
       appPath: profileAppPath,
-      hiddenDevicePaths: Array.from(profileHiddenPaths)
-    });
+      hiddenDevicePaths: Array.from(profileHiddenPaths),
+      mappingSetupId: profileMappingSetupId || null
+    };
+    const result = editingProfileId ? await profilesApi.update(editingProfileId, payload) : await profilesApi.create(payload);
     if (!result.ok) {
       setNotice({ text: `Profile: ${result.error}` });
       return;
@@ -148,9 +168,11 @@ export default function DeviceFiltering() {
     setProfileBusyId(profile.id);
     setNotice(null);
     const result = await profilesApi.apply(profile.id);
-    if (!result.ok) {
-      setNotice({ text: `${profile.name}: ${result.error}` });
-    }
+    setNotice(
+      result.ok
+        ? { type: 'success', text: `"${profile.name}" applied: the right devices are hidden and cloaking is on.` }
+        : { type: 'error', text: `${profile.name}: ${result.error}` }
+    );
     setProfileBusyId(null);
     refresh();
   }
@@ -209,7 +231,9 @@ export default function DeviceFiltering() {
             initial={{ opacity: 0, y: -6, height: 0 }}
             animate={{ opacity: 1, y: 0, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="mb-4 overflow-hidden rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400"
+            className={`mb-4 overflow-hidden rounded-lg border px-4 py-2 text-sm ${
+              notice.type === 'success' ? 'border-mim-accent/30 bg-mim-accent/10 text-mim-accent' : 'border-red-500/30 bg-red-500/10 text-red-400'
+            }`}
           >
             {notice.text}
           </motion.div>
@@ -325,6 +349,9 @@ export default function DeviceFiltering() {
                     className="overflow-hidden"
                   >
                     <Card hover={false} className="mb-4 flex flex-col gap-4 p-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-mim-muted">
+                        {editingProfileId ? 'Editing profile' : 'New profile'}
+                      </p>
                       <div>
                         <label className="mb-1 block text-xs text-mim-muted">Name</label>
                         <input
@@ -364,12 +391,26 @@ export default function DeviceFiltering() {
                         </div>
                       </div>
 
+                      <div>
+                        <label className="mb-1 block text-xs text-mim-muted">Also apply this Mapping profile</label>
+                        <Select
+                          value={profileMappingSetupId}
+                          onChange={setProfileMappingSetupId}
+                          options={gameProfiles.map((p) => ({ value: p.id, label: p.name }))}
+                          placeholder="None"
+                        />
+                        <p className="mt-1 text-xs text-mim-muted">
+                          Requires "Automatic profile switching" turned on in Settings to apply on its own when the
+                          game starts.
+                        </p>
+                      </div>
+
                       <div className="flex justify-end gap-2 pt-2">
                         <Button variant="secondary" onClick={resetProfileForm}>
                           Cancel
                         </Button>
                         <Button onClick={handleSaveProfile} disabled={!profileName.trim() || !profileAppPath}>
-                          Save Profile
+                          {editingProfileId ? 'Save Changes' : 'Save Profile'}
                         </Button>
                       </div>
                     </Card>
@@ -391,6 +432,8 @@ export default function DeviceFiltering() {
                           <p className="truncate text-sm font-medium text-white">{profile.name}</p>
                           <p className="truncate text-xs text-mim-muted">
                             {profile.appPath.split('\\').pop()} &middot; {profile.hiddenDevicePaths.length} device(s) hidden
+                            {profile.mappingSetupId &&
+                              ` · also applies "${gameProfiles.find((p) => p.id === profile.mappingSetupId)?.name ?? 'a deleted profile'}"`}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-3">
@@ -404,6 +447,14 @@ export default function DeviceFiltering() {
                             <Play size={13} />
                             {isBusy ? 'Working...' : 'Apply'}
                           </motion.button>
+                          <button
+                            onClick={() => handleEditProfile(profile)}
+                            disabled={isBusy}
+                            aria-label={`Edit ${profile.name}`}
+                            className="glass-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-mim-muted transition-all hover:text-white disabled:opacity-50"
+                          >
+                            <Pencil size={14} />
+                          </button>
                           <button
                             onClick={() => handleDeleteProfile(profile)}
                             disabled={isBusy}

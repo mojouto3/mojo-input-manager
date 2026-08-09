@@ -36,14 +36,29 @@ contextBridge.exposeInMainWorld('mim', {
   profiles: {
     list: () => ipcRenderer.invoke('profiles:list'),
     create: (data) => ipcRenderer.invoke('profiles:create', data),
+    update: (id, patch) => ipcRenderer.invoke('profiles:update', { id, patch }),
     remove: (id) => ipcRenderer.invoke('profiles:remove', id),
     apply: (id) => ipcRenderer.invoke('profiles:apply', id)
+  },
+  gameDetection: {
+    onActivate: (callback) => {
+      const listener = (_event, mappingSetupId) => callback(mappingSetupId);
+      ipcRenderer.on('game-profile:activate', listener);
+      return () => ipcRenderer.removeListener('game-profile:activate', listener);
+    },
+    onDeactivate: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on('game-profile:deactivate', listener);
+      return () => ipcRenderer.removeListener('game-profile:deactivate', listener);
+    }
   },
   system: {
     checkDrivers: () => ipcRenderer.invoke('system:check-drivers'),
     openExternal: (url) => ipcRenderer.invoke('system:open-external', url),
     getAppVersion: () => ipcRenderer.invoke('system:get-app-version'),
     getAutoBackupInfo: () => ipcRenderer.invoke('system:get-auto-backup-info'),
+    getAutoProfileSwitching: () => ipcRenderer.invoke('system:get-auto-profile-switching'),
+    setAutoProfileSwitching: (enabled) => ipcRenderer.invoke('system:set-auto-profile-switching', enabled),
     openAutoBackupFolder: () => ipcRenderer.invoke('system:open-auto-backup-folder'),
     getLaunchAtStartup: () => ipcRenderer.invoke('system:get-launch-at-startup'),
     setLaunchAtStartup: (enabled) => ipcRenderer.invoke('system:set-launch-at-startup', enabled),

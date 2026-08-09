@@ -33,18 +33,25 @@ export default function Settings() {
   const [pendingImport, setPendingImport] = useState(null);
   const [launchAtStartup, setLaunchAtStartupState] = useState(false);
   const [autoBackupInfo, setAutoBackupInfo] = useState(null);
+  const [autoProfileSwitching, setAutoProfileSwitchingState] = useState(false);
 
   useEffect(() => {
     mim?.system?.getAppVersion().then(setVersion);
     mim?.system?.getUpdateStatus().then(setUpdateStatus);
     mim?.system?.getLaunchAtStartup().then(setLaunchAtStartupState);
     mim?.system?.getAutoBackupInfo().then(setAutoBackupInfo);
+    mim?.system?.getAutoProfileSwitching().then(setAutoProfileSwitchingState);
     return mim?.system?.onUpdateStatus(setUpdateStatus);
   }, []);
 
   async function toggleLaunchAtStartup(enabled) {
     setLaunchAtStartupState(enabled);
     await mim?.system?.setLaunchAtStartup(enabled);
+  }
+
+  async function toggleAutoProfileSwitching(enabled) {
+    setAutoProfileSwitchingState(enabled);
+    await mim?.system?.setAutoProfileSwitching(enabled);
   }
 
   function chooseTheme(id) {
@@ -141,6 +148,16 @@ export default function Settings() {
             </p>
           </div>
           <Toggle checked={launchAtStartup} onChange={toggleLaunchAtStartup} />
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-4 border-t border-mim-border pt-4">
+          <div>
+            <p className="text-sm text-white">Automatic profile switching</p>
+            <p className="mt-1 text-xs text-mim-muted">
+              When a Device Filtering profile's linked game starts, apply it (and its linked Mapping profile, if any)
+              automatically, then revert when the game closes.
+            </p>
+          </div>
+          <Toggle checked={autoProfileSwitching} onChange={toggleAutoProfileSwitching} />
         </div>
       </Card>
 
