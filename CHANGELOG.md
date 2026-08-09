@@ -2,6 +2,14 @@
 
 All notable changes to Mojo Input Manager are documented here.
 
+## [1.4.0] - 2026-08-09
+
+### Added
+- **Live vJoy output panel** in Live Mapping: see exactly what's being sent to the target vJoy device (axes and buttons) in real time, no need to open Windows' Game Controllers properties panel
+- **Copy Hat Buttons calibration** from another already-calibrated axis in the same profile, instead of repeating the hands-free wizard on a matching pair of sticks
+- **Automatic profile backups** every 15 minutes while running, kept separately from the manual Export in Settings, with the last 5 retained
+- **Second Shift key**: designate up to two modifier buttons per profile instead of just one, each with its own independent "while holding" toggle per input
+
 ## [1.3.0] - 2026-08-08
 
 ### Added
