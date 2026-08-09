@@ -34,9 +34,20 @@ export default function AdvancedMappingTab({ profile, devices, activeOutputs, on
       library: nextSetup.library,
       sequences: nextSetup.sequences,
       bindings: nextSetup.bindings,
-      shiftKey: nextSetup.shiftKey
+      shiftKeys: nextSetup.shiftKeys
     });
     onSaved?.();
+  }
+
+  // A key can't occupy both Shift slots at once, clear it from the other
+  // slot first if it was there.
+  function setShiftKeySlot(index, key) {
+    const shiftKeys = [setup.shiftKeys?.[0] ?? null, setup.shiftKeys?.[1] ?? null];
+    for (let i = 0; i < shiftKeys.length; i++) {
+      if (i !== index && shiftKeys[i] === key) shiftKeys[i] = null;
+    }
+    shiftKeys[index] = key;
+    persist({ ...setup, shiftKeys: shiftKeys.filter(Boolean) });
   }
 
   const boundKeys = new Set();
@@ -89,8 +100,7 @@ export default function AdvancedMappingTab({ profile, devices, activeOutputs, on
           selectedInputKey={selectedInput?.key ?? null}
           onSelect={setSelectedInput}
           boundKeys={boundKeys}
-          shiftKey={setup.shiftKey}
-          onSetShiftKey={(key) => persist({ ...setup, shiftKey: key })}
+          shiftKeys={setup.shiftKeys ?? []}
         />
       </Card>
 
@@ -113,8 +123,8 @@ export default function AdvancedMappingTab({ profile, devices, activeOutputs, on
                 devices={devices}
                 activeOutputs={activeOutputs?.[selectedInput.key] ?? []}
                 hatButtonsPresets={hatButtonsPresets.filter((p) => p.inputKey !== selectedInput.key)}
-                shiftKey={setup.shiftKey}
-                onSetShiftKey={(key) => persist({ ...setup, shiftKey: key })}
+                shiftKeys={setup.shiftKeys ?? []}
+                onSetShiftKey={setShiftKeySlot}
                 onSetBase={(action) => persist(setBaseAction(setup, selectedInput.key, action))}
                 onClearBase={() => persist(clearBaseAction(setup, selectedInput.key))}
                 onSetCondition={(triggerKey, action) => persist(setConditionAction(setup, triggerKey, selectedInput.key, action))}

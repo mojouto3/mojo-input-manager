@@ -542,7 +542,7 @@ export default function RuleCard({
   devices,
   activeOutputs,
   hatButtonsPresets,
-  shiftKey,
+  shiftKeys,
   onSetShiftKey,
   onSetBase,
   onClearBase,
@@ -551,12 +551,22 @@ export default function RuleCard({
 }) {
   const [pickingTrigger, setPickingTrigger] = useState('');
 
-  const isShiftKey = shiftKey === inputKey;
-  const shiftCondition = shiftKey ? rule.conditions.find((c) => c.triggerKey === shiftKey) : null;
-  const otherConditions = rule.conditions.filter((c) => c.triggerKey !== shiftKey);
-  const canUseShift = shiftKey && !isShiftKey;
+  const keys = shiftKeys ?? [];
+  const myShiftIndex = keys.indexOf(inputKey); // -1 if this input isn't a Shift key itself
+  // One row per designated Shift key that isn't this same input (holding
+  // yourself down isn't a meaningful condition), each with its own
+  // independent on/off toggle, matching how a single Shift key already
+  // worked, just generalized to up to two.
+  const shiftEntries = keys
+    .map((key, index) => (key && key !== inputKey ? { index, key, condition: rule.conditions.find((c) => c.triggerKey === key) } : null))
+    .filter(Boolean);
+  const otherConditions = rule.conditions.filter((c) => !keys.includes(c.triggerKey));
+  // The second Shift toggle only appears once the first slot is actually
+  // taken by some other button, no reason to offer a second modifier before
+  // the first one even exists.
+  const canOfferSecondShift = (keys[0] && keys[0] !== inputKey) || myShiftIndex === 1;
 
-  const triggerOptions = listButtons(devices).filter((b) => b.key !== inputKey && b.key !== shiftKey);
+  const triggerOptions = listButtons(devices).filter((b) => b.key !== inputKey && !keys.includes(b.key));
 
   function addCondition(triggerKey) {
     if (!triggerKey) return;
@@ -564,9 +574,9 @@ export default function RuleCard({
     setPickingTrigger('');
   }
 
-  function toggleShift(on) {
-    if (on) onSetCondition(shiftKey, defaultActionFor(inputKind, inputIndex));
-    else onRemoveCondition(shiftCondition.triggerModeId);
+  function toggleShiftCondition(entry, on) {
+    if (on) onSetCondition(entry.key, defaultActionFor(inputKind, inputIndex));
+    else onRemoveCondition(entry.condition.triggerModeId);
   }
 
   return (
@@ -590,11 +600,29 @@ export default function RuleCard({
       </motion.div>
 
       {inputKind === 'button' && (
-        <motion.div layout className="flex items-center gap-3 rounded-xl border border-dashed border-mim-border p-3">
-          <Toggle checked={isShiftKey} onChange={(on) => onSetShiftKey(on ? inputKey : null)} />
-          <span className="text-sm text-mim-muted">
-            Use as your <span className="font-semibold text-white">Shift key</span>, hold it to change what other inputs do.
-          </span>
+        <motion.div layout className="flex flex-col gap-3 rounded-xl border border-dashed border-mim-border p-3">
+          <div className="flex items-center gap-3">
+            <Toggle checked={myShiftIndex === 0} onChange={(on) => onSetShiftKey(0, on ? inputKey : null)} />
+            <span className="text-sm text-mim-muted">
+              Use as your <span className="font-semibold text-white">Shift key</span>, hold it to change what other inputs do.
+            </span>
+          </div>
+          <AnimatePresence initial={false}>
+            {canOfferSecondShift && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.15 }}
+                className="flex items-center gap-3 overflow-hidden"
+              >
+                <Toggle checked={myShiftIndex === 1} onChange={(on) => onSetShiftKey(1, on ? inputKey : null)} />
+                <span className="text-sm text-mim-muted">
+                  Use as a <span className="font-semibold text-white">second Shift key</span>, for a different combination of alternate behavior.
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.div>
       )}
 
@@ -637,8 +665,9 @@ export default function RuleCard({
       </motion.div>
 
       <AnimatePresence initial={false}>
-        {canUseShift && (
+        {shiftEntries.map((entry) => (
           <motion.div
+            key={entry.key}
             layout
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
@@ -647,23 +676,31 @@ export default function RuleCard({
             className="overflow-hidden"
           >
             <motion.div layout className="flex flex-wrap items-start gap-3 overflow-hidden rounded-xl border border-dashed border-amber-500/30 bg-amber-500/[0.06] p-3">
-              <span className="shrink-0 pt-1.5 text-sm text-mim-muted">Shift version</span>
-              <Toggle checked={Boolean(shiftCondition)} onChange={toggleShift} />
+              <span className="shrink-0 pt-1.5 text-sm text-mim-muted">{entry.index === 1 ? 'Shift 2 version' : 'Shift version'}</span>
+              <Toggle checked={Boolean(entry.condition)} onChange={(on) => toggleShiftCondition(entry, on)} />
               <AnimatePresence initial={false}>
-                {shiftCondition && (
+                {entry.condition && (
                   <motion.div
                     initial={{ opacity: 0, x: -6 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -6 }}
                     transition={{ duration: 0.15 }}
                   >
-                    <ActionControl kind={inputKind} inputKey={inputKey} action={shiftCondition.action} devices={devices} activeOutputs={activeOutputs} layoutId={`shift-${inputKey}`} onChange={(next) => onSetCondition(shiftKey, next)} />
+                    <ActionControl
+                      kind={inputKind}
+                      inputKey={inputKey}
+                      action={entry.condition.action}
+                      devices={devices}
+                      activeOutputs={activeOutputs}
+                      layoutId={`shift-${entry.index}-${inputKey}`}
+                      onChange={(next) => onSetCondition(entry.key, next)}
+                    />
                   </motion.div>
                 )}
               </AnimatePresence>
             </motion.div>
           </motion.div>
-        )}
+        ))}
       </AnimatePresence>
 
       <AnimatePresence initial={false}>
@@ -695,7 +732,7 @@ export default function RuleCard({
           value={pickingTrigger}
           onChange={addCondition}
           options={triggerOptions.map((b) => ({ value: b.key, label: b.label }))}
-          placeholder={shiftKey ? '+ Add another condition...' : '+ Add a condition...'}
+          placeholder={keys.length > 0 ? '+ Add another condition...' : '+ Add a condition...'}
           className="w-fit border border-dashed border-mim-border"
         />
       </motion.div>

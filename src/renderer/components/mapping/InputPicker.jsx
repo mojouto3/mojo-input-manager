@@ -28,7 +28,7 @@ function describeAxis(i) {
 // receives a small descriptor object, not just the raw composite key, since
 // Gamepad API device ids can contain colons themselves (vendor/product info)
 // and are not safe to split back apart for display purposes.
-export default function InputPicker({ devices, selectedInputKey, onSelect, boundKeys, shiftKey, onSetShiftKey }) {
+export default function InputPicker({ devices, selectedInputKey, onSelect, boundKeys, shiftKeys }) {
   const [activeDeviceId, setActiveDeviceId] = useState(devices[0]?.id ?? null);
   const [search, setSearch] = useState('');
   // Off by default: hiding unconfigured inputs helps once a panel has dozens
@@ -252,7 +252,7 @@ export default function InputPicker({ devices, selectedInputKey, onSelect, bound
                       label={item.label}
                       active={item.key === selectedInputKey}
                       bound={boundKeys.has(item.key)}
-                      isShift={item.key === shiftKey}
+                      shiftIndex={(shiftKeys ?? []).indexOf(item.key)}
                       live={device.buttons[item.i]?.pressed}
                       onClick={() => selectButton(device, item.i)}
                     />
@@ -272,11 +272,12 @@ export default function InputPicker({ devices, selectedInputKey, onSelect, bound
 // axis currently deflected past AXIS_LIVE_THRESHOLD. Either way, physically
 // touching the real hardware lights it up here immediately, no need to jump
 // over to Live Mapping just to work out which numbered input is which.
-function InputChip({ label, active, bound, isShift, live, onClick }) {
+function InputChip({ label, active, bound, shiftIndex = -1, live, onClick }) {
+  const isShift = shiftIndex >= 0;
   return (
     <motion.button
       onClick={onClick}
-      title={isShift ? `${label} is your Shift key` : undefined}
+      title={isShift ? `${label} is your Shift key${shiftIndex === 1 ? ' 2' : ''}` : undefined}
       animate={live ? { scale: 1.08 } : { scale: 1 }}
       transition={{ type: 'spring', stiffness: 500, damping: 25 }}
       className={`flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
@@ -291,6 +292,7 @@ function InputChip({ label, active, bound, isShift, live, onClick }) {
     >
       {bound && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mim-accent" />}
       {label}
+      {isShift && <span className="text-[10px] font-semibold opacity-70">{shiftIndex === 1 ? '2' : '1'}</span>}
     </motion.button>
   );
 }

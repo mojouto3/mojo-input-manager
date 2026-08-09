@@ -58,12 +58,20 @@ function normalize(setup) {
     library: setup.library ?? {},
     sequences: setup.sequences ?? {},
     bindings: setup.bindings ?? {},
-    // The one button most setups actually need (a single shift/modifier key,
-    // per real-world Gremlin/Star Citizen usage), starred on a button in the
-    // Advanced Mapping input picker. Every other input then gets a one-click
-    // "Shift version" toggle instead of picking a trigger from a list every
-    // time.
-    shiftKey: setup.shiftKey ?? null
+    // Up to two modifier buttons, per real-world Gremlin/Star Citizen usage
+    // (e.g. a HOTAS's own physical shift button plus one more), designated
+    // in the Advanced Mapping input picker. Every other input then gets a
+    // one-click "Shift version"/"Shift 2 version" toggle per designated key,
+    // instead of picking a trigger from a list every time. `shiftKey` (the
+    // original single-key field) is kept for backward compatibility with
+    // profiles saved before the second slot existed; `shiftKeys` is
+    // authoritative from here on, migrated from the old field on first read.
+    shiftKey: setup.shiftKey ?? null,
+    shiftKeys: Array.isArray(setup.shiftKeys)
+      ? setup.shiftKeys.filter(Boolean).slice(0, 2)
+      : setup.shiftKey
+        ? [setup.shiftKey]
+        : []
   };
 }
 
