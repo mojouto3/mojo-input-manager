@@ -24,17 +24,31 @@ function list() {
   return load();
 }
 
-function create({ name, appPath, hiddenDevicePaths }) {
+function create({ name, appPath, hiddenDevicePaths, mappingSetupId }) {
   const profiles = load();
   const profile = {
     id: crypto.randomUUID(),
     name,
     appPath,
-    hiddenDevicePaths
+    hiddenDevicePaths,
+    // Optional link to a saved Advanced Mapping (mappingSetups) profile, so
+    // applying this Device Filtering profile can also apply and start that
+    // mapping automatically (see gameWatcher.js), null means "just the
+    // device filtering side, no mapping change".
+    mappingSetupId: mappingSetupId ?? null
   };
   profiles.push(profile);
   save(profiles);
   return profile;
+}
+
+function update(id, patch) {
+  const profiles = load();
+  const index = profiles.findIndex((p) => p.id === id);
+  if (index === -1) return null;
+  profiles[index] = { ...profiles[index], ...patch, id };
+  save(profiles);
+  return profiles[index];
 }
 
 function remove(id) {
@@ -70,4 +84,12 @@ async function apply(id) {
   await hidhide.setCloak(true);
 }
 
-module.exports = { list, create, remove, replaceAll, apply };
+// Undoes what apply() turns on, for when the linked game closes: just the
+// master cloak switch, not remembering/restoring per-device prior state,
+// matching the same "nothing is hidden until you turn cloaking on" default
+// the manual Cloaking toggle already promises elsewhere in the app.
+async function revert() {
+  await hidhide.setCloak(false);
+}
+
+module.exports = { list, create, update, remove, replaceAll, apply, revert };

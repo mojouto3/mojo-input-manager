@@ -635,6 +635,48 @@ export default function Mapping() {
     refreshGameProfiles();
   }
 
+  // Stops every currently-live mapping without touching the selections
+  // themselves, used when a game linked via a Device Filtering profile's
+  // "Also apply this Mapping profile" setting closes (see main.js's
+  // gameWatcher wiring and the mim.gameDetection listeners below).
+  async function stopAllLiveMappings() {
+    for (const slot of mappingsRef.current) {
+      if (slot.isLive) await mim.mapping.stop(Number(slot.targetDeviceId));
+    }
+    setMappings((prev) => prev.map((m) => (m.isLive ? { ...m, isLive: false } : m)));
+    refreshVjoyDevices();
+  }
+
+  // The listener below is registered once and lives for the component's
+  // whole lifetime, so it must never call a stale closure over `devices`/
+  // `mappings`/`gameProfiles` captured back at mount time. These refs are
+  // resynced every render (the same pattern mappingsRef already uses for
+  // tick()) so the listener always reaches the current versions.
+  const applyGameProfileRef = useRef(applyGameProfile);
+  applyGameProfileRef.current = applyGameProfile;
+  const stopAllLiveMappingsRef = useRef(stopAllLiveMappings);
+  stopAllLiveMappingsRef.current = stopAllLiveMappings;
+  const gameProfilesRef = useRef(gameProfiles);
+  gameProfilesRef.current = gameProfiles;
+
+  // Auto-apply/stop wiring for gameWatcher.js's process detection: the main
+  // process already applies the Device Filtering side of a matching profile
+  // on its own, this only handles the linked Advanced Mapping profile, since
+  // starting/stopping the live vJoy feed loop is entirely renderer-owned.
+  useEffect(() => {
+    const offActivate = mim?.gameDetection?.onActivate((mappingSetupId) => {
+      const setup = gameProfilesRef.current.find((p) => p.id === mappingSetupId);
+      if (setup) applyGameProfileRef.current(setup);
+    });
+    const offDeactivate = mim?.gameDetection?.onDeactivate(() => {
+      stopAllLiveMappingsRef.current();
+    });
+    return () => {
+      offActivate?.();
+      offDeactivate?.();
+    };
+  }, []);
+
   const activeProfile = gameProfiles.find((p) => p.id === activeProfileId);
   const noDevices = devices.length === 0;
 
