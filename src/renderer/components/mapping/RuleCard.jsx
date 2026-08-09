@@ -54,7 +54,7 @@ const HAT_MOVE_EPSILON = 0.05;
 // once it settles on one it can stay bit-for-bit identical for as long as
 // it's held, an effect that only re-fires when the value changes would
 // never get a second look at it.
-function HatButtonsControl({ inputKey, action, devices, onChange }) {
+function HatButtonsControl({ inputKey, action, devices, onChange, presets }) {
   const config = action?.config ?? { directions: {}, outputs: {} };
   const directions = config.directions ?? {};
   const outputs = config.outputs ?? {};
@@ -148,12 +148,26 @@ function HatButtonsControl({ inputKey, action, devices, onChange }) {
             Cancel
           </button>
         ) : (
-          <button
-            onClick={() => setStepIndex(0)}
-            className="shrink-0 rounded-full bg-mim-accent/15 px-3 py-1.5 text-xs font-semibold text-mim-accent"
-          >
-            {allCaptured ? 'Recalibrate' : 'Start Calibration'}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {presets?.length > 0 && (
+              <Select
+                value=""
+                onChange={(v) => {
+                  const preset = presets.find((p) => p.inputKey === v);
+                  if (preset) onChange({ type: 'hatButtons', config: preset.config });
+                }}
+                options={presets.map((p) => ({ value: p.inputKey, label: p.label }))}
+                placeholder="Copy from..."
+                className="w-40"
+              />
+            )}
+            <button
+              onClick={() => setStepIndex(0)}
+              className="shrink-0 rounded-full bg-mim-accent/15 px-3 py-1.5 text-xs font-semibold text-mim-accent"
+            >
+              {allCaptured ? 'Recalibrate' : 'Start Calibration'}
+            </button>
+          </div>
         )}
       </div>
 
@@ -196,7 +210,7 @@ function HatButtonsControl({ inputKey, action, devices, onChange }) {
 // Axis-only: "reshape it" (Response Curve), "add a deadzone", or, for
 // hardware that needs it, "Hat Buttons". Change Mode is never presented
 // here, it's how a condition works under the hood, not something anyone picks.
-function ShapeControl({ inputKey, action, devices, layoutId, onChange }) {
+function ShapeControl({ inputKey, action, devices, layoutId, onChange, hatButtonsPresets }) {
   const type = action?.type ?? 'responseCurve';
   const config = action?.config ?? defaultShapeConfig(type);
 
@@ -264,7 +278,7 @@ function ShapeControl({ inputKey, action, devices, layoutId, onChange }) {
         )}
         {type === 'hatButtons' && (
           <motion.div key="hatButtons" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="w-full">
-            <HatButtonsControl inputKey={inputKey} action={action} devices={devices} onChange={onChange} />
+            <HatButtonsControl inputKey={inputKey} action={action} devices={devices} onChange={onChange} presets={hatButtonsPresets} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -501,11 +515,11 @@ function ButtonControl({ action, layoutId, onChange, activeOutputs }) {
   );
 }
 
-function ActionControl({ kind, inputKey, action, devices, layoutId, onChange, activeOutputs }) {
+function ActionControl({ kind, inputKey, action, devices, layoutId, onChange, activeOutputs, hatButtonsPresets }) {
   return kind === 'button' ? (
     <ButtonControl action={action} layoutId={layoutId} onChange={onChange} activeOutputs={activeOutputs} />
   ) : (
-    <ShapeControl inputKey={inputKey} action={action} devices={devices} layoutId={layoutId} onChange={onChange} />
+    <ShapeControl inputKey={inputKey} action={action} devices={devices} layoutId={layoutId} onChange={onChange} hatButtonsPresets={hatButtonsPresets} />
   );
 }
 
@@ -527,6 +541,7 @@ export default function RuleCard({
   rule,
   devices,
   activeOutputs,
+  hatButtonsPresets,
   shiftKey,
   onSetShiftKey,
   onSetBase,
@@ -595,7 +610,7 @@ export default function RuleCard({
               transition={{ duration: 0.15 }}
               className="flex flex-1 flex-wrap items-center gap-3"
             >
-              <ActionControl kind={inputKind} inputKey={inputKey} action={rule.base} devices={devices} activeOutputs={activeOutputs} layoutId={`base-${inputKey}`} onChange={onSetBase} />
+              <ActionControl kind={inputKind} inputKey={inputKey} action={rule.base} devices={devices} activeOutputs={activeOutputs} hatButtonsPresets={hatButtonsPresets} layoutId={`base-${inputKey}`} onChange={onSetBase} />
               <button onClick={onClearBase} className="ml-auto shrink-0 text-xs text-mim-muted underline underline-offset-2 hover:text-white">
                 Reset
               </button>
