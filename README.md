@@ -52,12 +52,13 @@ Built so you set things up once, then forget about it.
 - Forwards input with a single Start Mapping toggle
 - Automatically excludes vJoy's own virtual devices from the physical device list, so you can't accidentally map a device to itself
 - Save named game profiles and switch between them with one click
+- A live output panel shows exactly what's being sent to the target vJoy device, no need for Windows' own properties panel
 
 ### Advanced Mapping
 - Per-input rules described in plain sentences ("Normally, it does X", "While holding [button], instead it does Y"), no modes/bindings/sequences to learn
-- One designated Shift key per profile: hold it to switch any other input to its alternate behavior
+- Up to two designated Shift keys per profile: hold either one to switch any other input to its own alternate behavior
 - Tempo: a quick tap and a press held past a threshold press two different vJoy buttons on the same physical button
-- Hat Buttons: for hardware that reports a directional hat as a single axis instead of continuous movement, calibrated live per device with a hands-free wizard
+- Hat Buttons: for hardware that reports a directional hat as a single axis instead of continuous movement, calibrated live per device with a hands-free wizard, and copyable from another already-calibrated axis
 - Macro: a fixed sequence of press/release/wait steps played on every physical button press, each step can target a vJoy button, a real keyboard key, or a real mouse button
 - A live output indicator shows which vJoy button a Macro, Tempo, or Hat Buttons pipeline currently has asserted
 - "Test in Windows" shortcut opens the native Game Controllers panel to verify live output without leaving the app
@@ -73,6 +74,7 @@ Built so you set things up once, then forget about it.
 - Switch the app's accent color between neon green and electric cyan
 - Launch at Windows startup
 - Export/import your device filtering profiles and mappings, for backups or moving to a new setup on the same hardware
+- Automatic backups every 15 minutes while running, as an extra safety net alongside manual export
 - See the current app version and check for updates on demand
 
 ### Runs in the background
