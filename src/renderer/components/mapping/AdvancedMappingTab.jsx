@@ -6,6 +6,7 @@ import InputPicker from './InputPicker';
 import RuleCard from './RuleCard';
 import GremlinImportDialog from './GremlinImportDialog';
 import { getRuleFor, setBaseAction, clearBaseAction, setConditionAction, clearCondition } from '../../lib/mappingEngine';
+import { describeInputKey } from '../../lib/inputKeys';
 
 const mim = typeof window !== 'undefined' ? window.mim : undefined;
 
@@ -54,6 +55,22 @@ export default function AdvancedMappingTab({ profile, devices, activeOutputs, on
 
   const rule = selectedInput ? getRuleFor(setup, selectedInput.key) : null;
 
+  // Every already-calibrated Hat Buttons axis in this profile, so the user
+  // can copy a full calibration onto a second, similar stick instead of
+  // repeating the hands-free wizard from scratch (common with two matching
+  // sticks, e.g. a left/right pair of the same HOTAS).
+  const hatButtonsPresets = [];
+  for (const d of devices) {
+    d.axes.forEach((_, i) => {
+      const key = `${d.id}:axis:${i}`;
+      const inputRule = getRuleFor(setup, key);
+      const directions = inputRule.base?.type === 'hatButtons' ? inputRule.base.config?.directions : null;
+      if (directions && Object.keys(directions).length > 0) {
+        hatButtonsPresets.push({ inputKey: key, label: describeInputKey(devices, key), config: inputRule.base.config });
+      }
+    });
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
@@ -95,6 +112,7 @@ export default function AdvancedMappingTab({ profile, devices, activeOutputs, on
                 rule={rule}
                 devices={devices}
                 activeOutputs={activeOutputs?.[selectedInput.key] ?? []}
+                hatButtonsPresets={hatButtonsPresets.filter((p) => p.inputKey !== selectedInput.key)}
                 shiftKey={setup.shiftKey}
                 onSetShiftKey={(key) => persist({ ...setup, shiftKey: key })}
                 onSetBase={(action) => persist(setBaseAction(setup, selectedInput.key, action))}
