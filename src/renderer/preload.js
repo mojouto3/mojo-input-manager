@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('mim', {
     checkDrivers: () => ipcRenderer.invoke('system:check-drivers'),
     openExternal: (url) => ipcRenderer.invoke('system:open-external', url),
     getAppVersion: () => ipcRenderer.invoke('system:get-app-version'),
+    getAutoBackupInfo: () => ipcRenderer.invoke('system:get-auto-backup-info'),
+    openAutoBackupFolder: () => ipcRenderer.invoke('system:open-auto-backup-folder'),
     getLaunchAtStartup: () => ipcRenderer.invoke('system:get-launch-at-startup'),
     setLaunchAtStartup: (enabled) => ipcRenderer.invoke('system:set-launch-at-startup', enabled),
     getUpdateStatus: () => ipcRenderer.invoke('system:get-update-status'),
