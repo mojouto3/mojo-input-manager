@@ -93,17 +93,29 @@ export function compileAction(action) {
     case 'mapToVjoy':
       // outputIndex is 0-based and always targets this same mapping slot's
       // own vJoy device, cross-slot routing isn't exposed in the UI yet.
-      return { kind: 'terminal', outputIndex: action.config?.outputIndex };
+      // target defaults to 'vjoy' for profiles saved before keyboard/mouse
+      // targets existed here (Macro got them first, see PR #52).
+      return {
+        kind: 'terminal',
+        target: action.config?.target ?? 'vjoy',
+        outputIndex: action.config?.outputIndex,
+        keyCode: action.config?.keyCode,
+        mouseButton: action.config?.mouseButton
+      };
     case 'tempo':
       // Button-only: a brief press ("tap") and a press held past thresholdMs
-      // ("hold") land on two different vJoy buttons. Unlike mapToVjoy this
-      // owns its own output placement entirely (see tick()'s tempo handling
-      // in Mapping.jsx), it never falls back to positional forwarding.
+      // ("hold") land on two independently-targetable outputs (vJoy button,
+      // keyboard key, or mouse button). Unlike mapToVjoy this owns its own
+      // output placement entirely (see tick()'s tempo handling in
+      // Mapping.jsx), it never falls back to positional forwarding. Reads
+      // the old flat tapOutputIndex/holdOutputIndex fields as a vJoy target
+      // when the newer tap/hold objects aren't present, for profiles saved
+      // before keyboard/mouse targets existed here.
       return {
         kind: 'tempo',
         thresholdMs: action.config?.thresholdMs ?? 250,
-        tapOutputIndex: action.config?.tapOutputIndex,
-        holdOutputIndex: action.config?.holdOutputIndex
+        tap: action.config?.tap ?? { target: 'vjoy', outputIndex: action.config?.tapOutputIndex },
+        hold: action.config?.hold ?? { target: 'vjoy', outputIndex: action.config?.holdOutputIndex }
       };
     case 'macro':
       // Button-only: pressing the physical button plays a fixed sequence of

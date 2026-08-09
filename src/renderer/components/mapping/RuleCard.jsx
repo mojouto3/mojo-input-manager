@@ -298,9 +298,64 @@ const BUTTON_TYPES = [
 ];
 
 function defaultButtonAction(type) {
-  if (type === 'tempo') return { type: 'tempo', config: { thresholdMs: 250, tapOutputIndex: 0, holdOutputIndex: 1 } };
+  if (type === 'tempo')
+    return {
+      type: 'tempo',
+      config: { thresholdMs: 250, tap: { target: 'vjoy', outputIndex: 0 }, hold: { target: 'vjoy', outputIndex: 1 } }
+    };
   if (type === 'macro') return { type: 'macro', config: { steps: [] } };
-  return { type: 'mapToVjoy', config: { outputIndex: 0 } };
+  return { type: 'mapToVjoy', config: { target: 'vjoy', outputIndex: 0 } };
+}
+
+// active is the same per-input snapshot RuleCard already threads down for
+// Macro's "On" badge (see Mapping.jsx's tickActiveOutputs): vJoy targets
+// appear as a numeric outputIndex, key/mouse targets as a 'key:65' /
+// 'mouse:left' style marker string, since they're not a vJoy slot.
+function isTargetActive(value, active) {
+  if (!value || !active) return false;
+  if (value.target === 'vjoy') return active.includes(value.outputIndex);
+  if (value.target === 'key') return active.includes(`key:${value.keyCode}`);
+  if (value.target === 'mouse') return active.includes(`mouse:${value.mouseButton}`);
+  return false;
+}
+
+function OnBadge() {
+  return (
+    <span className="shrink-0 rounded-full bg-mim-accent/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-mim-accent">
+      On
+    </span>
+  );
+}
+
+// A vJoy button, a keyboard key, or a mouse button, reused by Single Press
+// and by Tempo's independent tap/hold slots (Macro has its own copy of this
+// same idea per-step, in MacroControl, since a step also needs a type
+// selector alongside it). Real key/mouse targets have no Windows Game
+// Controllers panel to watch, so the "On" badge is the only way to confirm
+// a press is actually landing without alt-tabbing to a text editor.
+function TargetPicker({ value, onChange, active }) {
+  const target = value?.target ?? 'vjoy';
+  function setTarget(t) {
+    if (t === target) return;
+    if (t === 'vjoy') onChange({ target: 'vjoy', outputIndex: value?.outputIndex ?? 0 });
+    else if (t === 'key') onChange({ target: 'key', keyCode: value?.keyCode ?? KEY_OPTIONS[0].value });
+    else onChange({ target: 'mouse', mouseButton: value?.mouseButton ?? 'left' });
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      <Select value={target} onChange={setTarget} options={MACRO_TARGET_TYPES} className="w-32 shrink-0" />
+      {target === 'vjoy' && (
+        <Select value={value?.outputIndex ?? 0} onChange={(v) => onChange({ target, outputIndex: Number(v) })} options={VJOY_BUTTON_OPTIONS} />
+      )}
+      {target === 'key' && (
+        <Select value={value?.keyCode ?? KEY_OPTIONS[0].value} onChange={(v) => onChange({ target, keyCode: Number(v) })} options={KEY_OPTIONS} className="w-28 shrink-0" />
+      )}
+      {target === 'mouse' && (
+        <Select value={value?.mouseButton ?? 'left'} onChange={(v) => onChange({ target, mouseButton: v })} options={MOUSE_BUTTON_OPTIONS} className="w-32 shrink-0" />
+      )}
+      {isTargetActive(value, active) && <OnBadge />}
+    </span>
+  );
 }
 
 const MACRO_STEP_TYPES = [
@@ -327,11 +382,9 @@ function defaultMacroStep(type, target = 'vjoy') {
 // the same "list of steps, not a node graph" scoping every other action in
 // this file already sticks to. A press/release step can target a vJoy
 // button, a real keyboard key, or a real mouse button (see
-// src/main/inputInterface.js), the live "On" indicator only applies to vJoy
-// targets, it's the only one the tick loop keeps state on to compare against.
+// src/main/inputInterface.js), the live "On" badge works for all three.
 function MacroControl({ config, onChange, activeOutputs }) {
   const steps = Array.isArray(config.steps) ? config.steps : [];
-  const active = new Set(activeOutputs ?? []);
 
   function setSteps(next) {
     onChange({ type: 'macro', config: { steps: next } });
@@ -382,28 +435,30 @@ function MacroControl({ config, onChange, activeOutputs }) {
                       options={VJOY_BUTTON_OPTIONS}
                       className="w-36 shrink-0"
                     />
-                    {active.has(step.outputIndex) && (
-                      <span className="shrink-0 rounded-full bg-mim-accent/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-mim-accent">
-                        On
-                      </span>
-                    )}
+                    {isTargetActive({ target: 'vjoy', outputIndex: step.outputIndex }, activeOutputs) && <OnBadge />}
                   </>
                 )}
                 {target === 'key' && (
-                  <Select
-                    value={step.keyCode ?? KEY_OPTIONS[0].value}
-                    onChange={(v) => updateStep(i, { keyCode: Number(v) })}
-                    options={KEY_OPTIONS}
-                    className="w-28 shrink-0"
-                  />
+                  <>
+                    <Select
+                      value={step.keyCode ?? KEY_OPTIONS[0].value}
+                      onChange={(v) => updateStep(i, { keyCode: Number(v) })}
+                      options={KEY_OPTIONS}
+                      className="w-28 shrink-0"
+                    />
+                    {isTargetActive({ target: 'key', keyCode: step.keyCode }, activeOutputs) && <OnBadge />}
+                  </>
                 )}
                 {target === 'mouse' && (
-                  <Select
-                    value={step.mouseButton ?? 'left'}
-                    onChange={(v) => updateStep(i, { mouseButton: v })}
-                    options={MOUSE_BUTTON_OPTIONS}
-                    className="w-32 shrink-0"
-                  />
+                  <>
+                    <Select
+                      value={step.mouseButton ?? 'left'}
+                      onChange={(v) => updateStep(i, { mouseButton: v })}
+                      options={MOUSE_BUTTON_OPTIONS}
+                      className="w-32 shrink-0"
+                    />
+                    {isTargetActive({ target: 'mouse', mouseButton: step.mouseButton }, activeOutputs) && <OnBadge />}
+                  </>
                 )}
               </>
             )}
@@ -457,11 +512,11 @@ function ButtonControl({ action, layoutId, onChange, activeOutputs }) {
             transition={{ duration: 0.12 }}
             className="flex shrink-0 items-center gap-2"
           >
-            <span className="text-sm text-mim-muted">presses</span>
-            <Select
-              value={config.outputIndex ?? 0}
-              onChange={(v) => onChange({ type: 'mapToVjoy', config: { outputIndex: Number(v) } })}
-              options={VJOY_BUTTON_OPTIONS}
+            <span className="text-sm text-mim-muted">triggers</span>
+            <TargetPicker
+              value={{ target: config.target ?? 'vjoy', outputIndex: config.outputIndex, keyCode: config.keyCode, mouseButton: config.mouseButton }}
+              onChange={(next) => onChange({ type: 'mapToVjoy', config: next })}
+              active={activeOutputs}
             />
           </motion.span>
         )}
@@ -475,19 +530,19 @@ function ButtonControl({ action, layoutId, onChange, activeOutputs }) {
             className="flex flex-wrap items-center gap-3"
           >
             <span className="flex shrink-0 items-center gap-2">
-              <span className="text-sm text-mim-muted">tap presses</span>
-              <Select
-                value={config.tapOutputIndex ?? 0}
-                onChange={(v) => onChange({ type: 'tempo', config: { ...config, tapOutputIndex: Number(v) } })}
-                options={VJOY_BUTTON_OPTIONS}
+              <span className="text-sm text-mim-muted">tap triggers</span>
+              <TargetPicker
+                value={config.tap ?? { target: 'vjoy', outputIndex: config.tapOutputIndex ?? 0 }}
+                onChange={(next) => onChange({ type: 'tempo', config: { ...config, tap: next } })}
+                active={activeOutputs}
               />
             </span>
             <span className="flex shrink-0 items-center gap-2">
-              <span className="text-sm text-mim-muted">holding presses</span>
-              <Select
-                value={config.holdOutputIndex ?? 1}
-                onChange={(v) => onChange({ type: 'tempo', config: { ...config, holdOutputIndex: Number(v) } })}
-                options={VJOY_BUTTON_OPTIONS}
+              <span className="text-sm text-mim-muted">holding triggers</span>
+              <TargetPicker
+                value={config.hold ?? { target: 'vjoy', outputIndex: config.holdOutputIndex ?? 1 }}
+                onChange={(next) => onChange({ type: 'tempo', config: { ...config, hold: next } })}
+                active={activeOutputs}
               />
             </span>
             <span className="flex shrink-0 items-center gap-2">

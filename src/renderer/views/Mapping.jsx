@@ -60,6 +60,15 @@ function releaseMacroSideEffects(state) {
   for (const button of state.downMouse ?? []) mim.input.sendMouseButton(button, false);
 }
 
+// Single Press and Tempo targeting a real key/mouse button only ever hold
+// one side effect at a time (unlike Macro's arbitrary step list), so their
+// state just tracks that one active target instead of a set.
+function releaseSideEffect(side) {
+  if (!side) return;
+  if (side.target === 'key') mim.input.sendKey(side.keyCode, false);
+  else if (side.target === 'mouse') mim.input.sendMouseButton(side.mouseButton, false);
+}
+
 export default function Mapping() {
   const [devices, setDevices] = useState([]);
   const [vjoyDevices, setVjoyDevices] = useState([]);
@@ -104,6 +113,9 @@ export default function Mapping() {
   // has asserted, re-applied every tick for as long as they're meant to stay
   // pressed, not just at the instant a "press" step fires.
   const macroStateRef = useRef(new Map());
+  // Per-button Single Press state, only present while a key/mouse target is
+  // actively held down, keyed by inputKey: { target, keyCode, mouseButton }.
+  const directStateRef = useRef(new Map());
 
   useEffect(() => {
     axisSettingsRef.current = axisSettingsMap;
@@ -228,10 +240,10 @@ export default function Mapping() {
             const pipeline = runtime?.getPipeline(`${d.id}:button:${i}`);
             if (!pipeline) continue;
             for (const step of pipeline) {
-              if (step.kind === 'terminal' && Number.isInteger(step.outputIndex)) reservedOutputs.add(step.outputIndex);
+              if (step.kind === 'terminal' && step.target === 'vjoy' && Number.isInteger(step.outputIndex)) reservedOutputs.add(step.outputIndex);
               else if (step.kind === 'tempo') {
-                if (Number.isInteger(step.tapOutputIndex)) reservedOutputs.add(step.tapOutputIndex);
-                if (Number.isInteger(step.holdOutputIndex)) reservedOutputs.add(step.holdOutputIndex);
+                if (step.tap.target === 'vjoy' && Number.isInteger(step.tap.outputIndex)) reservedOutputs.add(step.tap.outputIndex);
+                if (step.hold.target === 'vjoy' && Number.isInteger(step.hold.outputIndex)) reservedOutputs.add(step.hold.outputIndex);
               } else if (step.kind === 'macro') {
                 for (const s of step.steps) {
                   if (Number.isInteger(s.outputIndex)) reservedOutputs.add(s.outputIndex);
@@ -263,6 +275,7 @@ export default function Mapping() {
             let outputIndex = null;
             let tempoHandled = false;
             let macroHandled = false;
+            let directHandled = false;
             if (pipeline) {
               const wasPressed = prevButtonsRef.current.get(inputKey) ?? false;
               const edge = b.pressed && !wasPressed;
@@ -276,12 +289,42 @@ export default function Mapping() {
                       if (modeId) pendingModeChangeRef.current = modeId;
                     }
                   });
-                } else if (step.kind === 'terminal' && Number.isInteger(step.outputIndex)) {
+                } else if (step.kind === 'terminal' && step.target === 'vjoy' && Number.isInteger(step.outputIndex)) {
                   outputIndex = step.outputIndex;
+                } else if (step.kind === 'terminal' && (step.target === 'key' || step.target === 'mouse')) {
+                  // Edge-triggered, not reasserted every tick like a vJoy
+                  // output: keybd_event/mouse_event are one-shot OS calls,
+                  // sending them every 16ms while held would be redundant at
+                  // best and could confuse some games' input handling.
+                  directHandled = true;
+                  if (edge) {
+                    directStateRef.current.set(inputKey, step);
+                    if (step.target === 'key') mim.input.sendKey(step.keyCode, true);
+                    else mim.input.sendMouseButton(step.mouseButton, true);
+                  }
+                  if (releaseEdge) {
+                    releaseSideEffect(directStateRef.current.get(inputKey));
+                    directStateRef.current.delete(inputKey);
+                  }
+                  // directStateRef only holds an entry for as long as the
+                  // real key/mouse press is actually down, checking it fresh
+                  // every tick (not just on the edge tick) is what lets the
+                  // RuleCard "On" badge track a held press, same as a vJoy
+                  // output does via buttonsOut.
+                  const heldDirect = directStateRef.current.get(inputKey);
+                  if (heldDirect) {
+                    tickActiveOutputs[inputKey] = [heldDirect.target === 'key' ? `key:${heldDirect.keyCode}` : `mouse:${heldDirect.mouseButton}`];
+                  }
                 } else if (step.kind === 'tempo') {
                   tempoHandled = true;
                   let state = tempoStateRef.current.get(inputKey) ?? null;
-                  if (edge) state = { pressStart: now, resolved: null, pulseUntil: 0 };
+                  if (edge) {
+                    // A re-trigger before the previous cycle's side effect
+                    // (if any) resolved must not leave a real key/mouse
+                    // button stuck down, same reasoning as Macro's edge reset.
+                    releaseSideEffect(state?.activeSide);
+                    state = { pressStart: now, resolved: null, pulseUntil: 0, activeSide: null };
+                  }
                   if (state) {
                     if (b.pressed && state.resolved === null && now - state.pressStart >= step.thresholdMs) {
                       state.resolved = 'hold';
@@ -291,18 +334,29 @@ export default function Mapping() {
                         state.resolved = 'tap';
                         state.pulseUntil = now + TEMPO_TAP_PULSE_MS;
                       } else if (state.resolved === 'hold') {
+                        releaseSideEffect(state.activeSide);
                         state = null;
                       }
                     }
                   }
-                  if (state?.resolved === 'tap' && now >= state.pulseUntil) state = null;
+                  if (state?.resolved === 'tap' && now >= state.pulseUntil) {
+                    releaseSideEffect(state.activeSide);
+                    state = null;
+                  }
                   tempoStateRef.current.set(inputKey, state);
-                  if (state?.resolved === 'hold' && Number.isInteger(step.holdOutputIndex)) {
-                    buttonsOut[step.holdOutputIndex] = true;
-                    tickActiveOutputs[inputKey] = [step.holdOutputIndex];
-                  } else if (state?.resolved === 'tap' && Number.isInteger(step.tapOutputIndex)) {
-                    buttonsOut[step.tapOutputIndex] = true;
-                    tickActiveOutputs[inputKey] = [step.tapOutputIndex];
+
+                  const desired = state?.resolved === 'hold' ? step.hold : state?.resolved === 'tap' ? step.tap : null;
+                  if (desired?.target === 'vjoy' && Number.isInteger(desired.outputIndex)) {
+                    buttonsOut[desired.outputIndex] = true;
+                    tickActiveOutputs[inputKey] = [desired.outputIndex];
+                  } else if (desired && (desired.target === 'key' || desired.target === 'mouse') && state && !state.activeSide) {
+                    state.activeSide = desired;
+                    if (desired.target === 'key') mim.input.sendKey(desired.keyCode, true);
+                    else mim.input.sendMouseButton(desired.mouseButton, true);
+                  }
+                  if (state?.activeSide) {
+                    const side = state.activeSide;
+                    tickActiveOutputs[inputKey] = [side.target === 'key' ? `key:${side.keyCode}` : `mouse:${side.mouseButton}`];
                   }
                 } else if (step.kind === 'macro') {
                   macroHandled = true;
@@ -339,7 +393,12 @@ export default function Mapping() {
                       state.stepIndex += 1;
                     }
                     for (const idx of state.held) buttonsOut[idx] = true;
-                    if (state.held.size > 0) tickActiveOutputs[inputKey] = [...state.held];
+                    const macroActive = [
+                      ...state.held,
+                      ...[...state.downKeys].map((k) => `key:${k}`),
+                      ...[...state.downMouse].map((m) => `mouse:${m}`)
+                    ];
+                    if (macroActive.length > 0) tickActiveOutputs[inputKey] = macroActive;
                     if (state.stepIndex >= step.steps.length && state.held.size === 0 && state.downKeys.size === 0 && state.downMouse.size === 0) {
                       macroStateRef.current.delete(inputKey);
                     }
@@ -348,9 +407,10 @@ export default function Mapping() {
               }
               prevButtonsRef.current.set(inputKey, b.pressed);
             }
-            if (tempoHandled || macroHandled) {
-              // Tempo/Macro already wrote their own output slot(s) above;
-              // this physical button never also occupies a positional slot.
+            if (tempoHandled || macroHandled || directHandled) {
+              // Tempo/Macro/direct key-or-mouse targets already wrote their
+              // own output (or real side effect) above; this physical button
+              // never also occupies a positional vJoy slot.
             } else if (outputIndex !== null) {
               buttonsOut[outputIndex] = b.pressed;
             } else {
@@ -427,6 +487,8 @@ export default function Mapping() {
         if (slot.isLive) mim?.mapping?.stop(Number(slot.targetDeviceId));
       }
       for (const state of macroStateRef.current.values()) releaseMacroSideEffects(state);
+      for (const state of tempoStateRef.current.values()) releaseSideEffect(state?.activeSide);
+      for (const state of directStateRef.current.values()) releaseSideEffect(state);
     };
   }, []);
 
