@@ -60,7 +60,8 @@ Built so you set things up once, then forget about it.
 - Tempo: a quick tap and a press held past a threshold press two different vJoy buttons on the same physical button
 - Hat Buttons: for hardware that reports a directional hat as a single axis instead of continuous movement, calibrated live per device with a hands-free wizard, and copyable from another already-calibrated axis
 - Macro: a fixed sequence of press/release/wait steps played on every physical button press, each step can target a vJoy button, a real keyboard key, or a real mouse button
-- A live output indicator shows which vJoy button a Macro, Tempo, or Hat Buttons pipeline currently has asserted
+- Single Press and Tempo can also target a real keyboard key or mouse button instead of a vJoy button
+- A live output indicator (or "On" badge for keyboard/mouse targets) shows which vJoy button, key, or mouse button a Single Press, Tempo, Macro, or Hat Buttons pipeline currently has asserted
 - "Test in Windows" shortcut opens the native Game Controllers panel to verify live output without leaving the app
 - Import an existing Joystick Gremlin `.xml` profile: brings in button/axis remaps, Tempo, Macros, and Shift-style conditions, and reports anything it couldn't translate instead of dropping it silently
 
@@ -68,7 +69,9 @@ Built so you set things up once, then forget about it.
 - Lists all gaming HID devices with their current Hidden/Visible status, with a one-click toggle
 - Cloaking on/off master switch, so nothing is hidden from any app until you turn it on
 - Manage the allow list of applications that can still see hidden devices while cloaking is on
-- Save named profiles (a target game + which devices should be hidden) and apply them with one click: hides the right devices, allows the game, and turns cloaking on automatically
+- Save named profiles (a target game + which devices should be hidden, optionally linked to an Advanced Mapping profile) and apply them with one click: hides the right devices, allows the game, and turns cloaking on automatically
+- Edit an existing profile in place, no need to delete and recreate it to change something
+- Automatic game detection: when a profile's target game starts, apply it (and its linked Mapping profile) automatically, then revert when the game closes, toggle in Settings
 
 ### Settings
 - Switch the app's accent color between neon green and electric cyan
