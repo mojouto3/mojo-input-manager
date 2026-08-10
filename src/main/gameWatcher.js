@@ -57,28 +57,37 @@ async function runPoll() {
 
   const running = new Set((await listRunningExecutablePaths()).map((p) => p.toLowerCase()));
 
+  // Collected across every profile first, then applied once as a single
+  // union at the end. Calling profiles.apply()/revert() per-profile here
+  // used to mean a second game starting could unhide a still-running first
+  // game's devices, and either one closing turned cloaking off entirely
+  // even with another tracked game still open, since apply() is exclusive
+  // and revert() is an unconditional global switch. applyMany() takes the
+  // whole active set at once instead, so this only matters once two
+  // profiles' games can genuinely overlap.
+  let changed = false;
   for (const profile of targets) {
     const isRunning = running.has(profile.appPath.toLowerCase());
     const wasRunning = runningProfileIds.has(profile.id);
     if (isRunning && !wasRunning) {
       runningProfileIds.add(profile.id);
-      try {
-        await profiles.apply(profile.id);
-      } catch {
-        // Applying can fail for reasons unrelated to detection (HidHide not
-        // installed, a device unplugged since the profile was saved), that's
-        // surfaced elsewhere when the user applies profiles manually, this
-        // background pass just skips it rather than throwing.
-      }
+      changed = true;
       handlers.onStarted(profile);
     } else if (!isRunning && wasRunning) {
       runningProfileIds.delete(profile.id);
-      try {
-        await profiles.revert();
-      } catch {
-        // Same as above.
-      }
+      changed = true;
       handlers.onStopped(profile);
+    }
+  }
+
+  if (changed) {
+    try {
+      await profiles.applyMany([...runningProfileIds]);
+    } catch {
+      // Applying can fail for reasons unrelated to detection (HidHide not
+      // installed, a device unplugged since a profile was saved), that's
+      // surfaced elsewhere when the user applies profiles manually, this
+      // background pass just skips it rather than throwing.
     }
   }
 }
