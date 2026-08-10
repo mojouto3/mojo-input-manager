@@ -2,6 +2,18 @@
 
 All notable changes to Mojo Input Manager are documented here.
 
+## [1.5.0] - 2026-08-10
+
+### Added
+- **Automatic game detection and profile switching**: when a Device Filtering profile's linked game starts, automatically apply it (and its linked Mapping profile, if any), then revert when the game closes. Toggle in Settings under Background
+- **Edit action for Device Filtering profiles**: change an existing profile's name, target app, hidden devices, or linked Mapping profile in place, no more delete and recreate
+- **Keyboard and mouse targets for Single Press and Tempo**, matching what Macro already had: a physical button can trigger a real key or mouse click instead of only a vJoy button
+- A live **"On" badge** for keyboard/mouse targets in the Rules editor (Single Press, Tempo, and Macro), confirming a synthesized keypress landed without needing to alt-tab anywhere
+
+### Fixed
+- MIM now registers itself with HidHide on startup, so enabling cloaking never hides physical devices from MIM's own UI, only from everything else
+- A second Device Filtering profile's game starting no longer unhides a still-running first profile's devices, and closing one tracked game no longer turns cloaking off while another is still running
+
 ## [1.4.0] - 2026-08-09
 
 ### Added
