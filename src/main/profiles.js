@@ -60,14 +60,13 @@ function replaceAll(profiles) {
   save(profiles);
 }
 
-async function apply(id) {
-  const profile = load().find((p) => p.id === id);
-  if (!profile) {
-    throw new Error('Profile not found.');
-  }
-
+// Hides exactly shouldBeHidden and unhides everything else, then registers
+// every given app path. Shared by apply() (one profile, exclusive) and
+// applyMany() (a whole active set, additive), the only difference between
+// them is which paths they pass in.
+async function syncCloakedDevices(shouldBeHiddenPaths, appPaths) {
   const [currentDevices, currentApps] = [await hidhide.getDevices(), await hidhide.getApps()];
-  const shouldBeHidden = new Set(profile.hiddenDevicePaths);
+  const shouldBeHidden = new Set(shouldBeHiddenPaths);
 
   for (const device of currentDevices) {
     if (shouldBeHidden.has(device.path) && !device.hidden) {
@@ -77,19 +76,37 @@ async function apply(id) {
     }
   }
 
-  if (!currentApps.includes(profile.appPath)) {
-    await hidhide.registerApp(profile.appPath);
+  for (const appPath of appPaths) {
+    if (!currentApps.includes(appPath)) await hidhide.registerApp(appPath);
   }
+}
 
+async function apply(id) {
+  const profile = load().find((p) => p.id === id);
+  if (!profile) {
+    throw new Error('Profile not found.');
+  }
+  await syncCloakedDevices(profile.hiddenDevicePaths, [profile.appPath]);
   await hidhide.setCloak(true);
 }
 
-// Undoes what apply() turns on, for when the linked game closes: just the
-// master cloak switch, not remembering/restoring per-device prior state,
-// matching the same "nothing is hidden until you turn cloaking on" default
-// the manual Cloaking toggle already promises elsewhere in the app.
-async function revert() {
-  await hidhide.setCloak(false);
+// For gameWatcher.js, where more than one Device Filtering profile's game
+// can be running at once. Unlike apply() (exclusive: this profile's set IS
+// the hidden set), this hides the union of every currently-running
+// profile's devices, so a second game starting never unhides the first
+// one's devices, and cloaking only turns off once ids is empty, not just
+// because one of several running games closed.
+async function applyMany(ids) {
+  const idSet = new Set(ids);
+  const activeProfiles = load().filter((p) => idSet.has(p.id));
+  if (activeProfiles.length === 0) {
+    await hidhide.setCloak(false);
+    return;
+  }
+  const shouldBeHidden = activeProfiles.flatMap((p) => p.hiddenDevicePaths);
+  const appPaths = activeProfiles.map((p) => p.appPath);
+  await syncCloakedDevices(shouldBeHidden, appPaths);
+  await hidhide.setCloak(true);
 }
 
-module.exports = { list, create, update, remove, replaceAll, apply, revert };
+module.exports = { list, create, update, remove, replaceAll, apply, applyMany };
